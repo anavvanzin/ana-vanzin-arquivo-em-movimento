@@ -13,6 +13,7 @@ import { getAtlasForSlide, LANGUAGES } from '../data/atlasCatalog';
 import { PORTAL_COPY } from '../data/portalCopy';
 import { AtlasEntry, DeckId, LangCode, SlideItem, UIStrings } from '../types';
 import { WORKSPACE_CONSTRAINTS } from '../utils/constraints';
+import { SlideStageCanvas } from './SlideStageCanvas';
 
 interface PresenterStageProps {
   deck: DeckId;
@@ -50,7 +51,7 @@ export function PresenterStage({
   const [elapsedSeconds, setElapsedSeconds] = useState<number>(0);
   const [isRunning, setIsRunning] = useState<boolean>(false);
   const [targetMinutes, setTargetMinutes] = useState<number>(20);
-  const [stageDisplayMode, setStageDisplayMode] = useState<'slide' | 'split' | 'text'>('slide');
+  const [stageDisplayMode, setStageDisplayMode] = useState<'editorial' | 'original' | 'text'>('editorial');
 
   const safeIndex = Math.max(0, Math.min(slides.length - 1, slideIndex));
   const current = slides[safeIndex];
@@ -96,6 +97,8 @@ export function PresenterStage({
   const targetSeconds = targetMinutes * 60;
   const isOverTime = elapsedSeconds > targetSeconds;
   const timeProgress = Math.min(100, (elapsedSeconds / targetSeconds) * 100);
+  const suggestedSecForSlide = Math.round(((safeIndex + 1) / slides.length) * targetSeconds);
+  const isBehindPace = isRunning && elapsedSeconds > suggestedSecForSlide + 20;
 
   const toggleFullscreen = async () => {
     try {
@@ -138,9 +141,13 @@ export function PresenterStage({
             <span className="text-xs text-[#f2efeb]/50 font-mono tabular-nums">
               / {targetMinutes}:00
             </span>
-            {isOverTime && (
+            {isOverTime ? (
               <span className="text-[11px] font-mono text-[#e5988b] ml-1">
                 {copy.overTimeWarning}
+              </span>
+            ) : (
+              <span className={`hidden sm:inline text-[10px] font-mono tabular-nums ml-1 ${isBehindPace ? 'text-[#e5988b]' : 'text-[#f2efeb]/45'}`}>
+                · ~{formatSeconds(suggestedSecForSlide)}
               </span>
             )}
 
@@ -240,43 +247,59 @@ export function PresenterStage({
               </span>
 
               <div className="flex items-center gap-2">
-                {current.slideImage && (
-                  <div className="flex items-center border border-[#f2efeb]/25 bg-[#1c1c1c] p-0.5 font-mono text-[9px] uppercase tracking-wider">
+                <div className="flex items-center border border-[#f2efeb]/25 bg-[#1c1c1c] p-0.5 font-mono text-[9px] uppercase tracking-wider">
+                  <button
+                    type="button"
+                    onClick={() => setStageDisplayMode('editorial')}
+                    className={`px-2 py-1 transition-colors whitespace-nowrap shrink-0 ${
+                      stageDisplayMode === 'editorial'
+                        ? 'bg-[#f2efeb] text-[#1c1c1c] font-bold'
+                        : 'text-[#f2efeb]/70 hover:text-[#f2efeb]'
+                    }`}
+                  >
+                    {lang === 'en'
+                      ? 'Editorial'
+                      : lang === 'fr'
+                      ? 'Composition'
+                      : lang === 'it'
+                      ? 'Composizione'
+                      : lang === 'nl'
+                      ? 'Compositie'
+                      : 'Composição'}
+                  </button>
+                  {current.slideImage && (
                     <button
                       type="button"
-                      onClick={() => setStageDisplayMode('slide')}
-                      className={`px-2 py-1 transition-colors ${
-                        stageDisplayMode === 'slide'
+                      onClick={() => setStageDisplayMode('original')}
+                      className={`px-2 py-1 transition-colors whitespace-nowrap shrink-0 ${
+                        stageDisplayMode === 'original'
                           ? 'bg-[#f2efeb] text-[#1c1c1c] font-bold'
                           : 'text-[#f2efeb]/70 hover:text-[#f2efeb]'
                       }`}
                     >
-                      Slide Visual
+                      {lang === 'it' ? 'Originale' : lang === 'nl' ? 'Origineel' : 'Original'}
                     </button>
-                    <button
-                      type="button"
-                      onClick={() => setStageDisplayMode('split')}
-                      className={`px-2 py-1 transition-colors ${
-                        stageDisplayMode === 'split'
-                          ? 'bg-[#f2efeb] text-[#1c1c1c] font-bold'
-                          : 'text-[#f2efeb]/70 hover:text-[#f2efeb]'
-                      }`}
-                    >
-                      Split
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setStageDisplayMode('text')}
-                      className={`px-2 py-1 transition-colors ${
-                        stageDisplayMode === 'text'
-                          ? 'bg-[#f2efeb] text-[#1c1c1c] font-bold'
-                          : 'text-[#f2efeb]/70 hover:text-[#f2efeb]'
-                      }`}
-                    >
-                      Texto
-                    </button>
-                  </div>
-                )}
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => setStageDisplayMode('text')}
+                    className={`px-2 py-1 transition-colors whitespace-nowrap shrink-0 ${
+                      stageDisplayMode === 'text'
+                        ? 'bg-[#f2efeb] text-[#1c1c1c] font-bold'
+                        : 'text-[#f2efeb]/70 hover:text-[#f2efeb]'
+                    }`}
+                  >
+                    {lang === 'en'
+                      ? 'Text'
+                      : lang === 'fr'
+                      ? 'Texte'
+                      : lang === 'it'
+                      ? 'Testo'
+                      : lang === 'nl'
+                      ? 'Tekst'
+                      : 'Texto'}
+                  </button>
+                </div>
 
                 {linkedAtlas.length > 0 && (
                   <button
@@ -291,23 +314,41 @@ export function PresenterStage({
               </div>
             </div>
 
-            {/* Authentic 16:9 Slide Presentation Projection */}
-            {current.slideImage && stageDisplayMode !== 'text' && (
-              <div className="relative w-full aspect-[16/9] bg-[#121212] border border-[#f2efeb]/25 shadow-2xl overflow-hidden flex items-center justify-center">
+            {/* 16:9 Live Slide Stage Projection */}
+            {stageDisplayMode === 'editorial' && (
+              <div
+                key={`${deck}-${lang}-${safeIndex}-stage-ed`}
+                className="relative w-full aspect-[16/9] bg-[#121212] border border-[#f2efeb]/25 shadow-2xl overflow-hidden animate-slide-enter"
+              >
+                <SlideStageCanvas
+                  deck={deck}
+                  lang={lang}
+                  slideIndex={safeIndex}
+                  totalSlides={slides.length}
+                  slide={current}
+                  sourceLabel={ui.source}
+                  plates={linkedAtlas}
+                  onOpenPlate={(plate, compareId) => onOpenLightbox(plate, compareId)}
+                />
+              </div>
+            )}
+
+            {stageDisplayMode === 'original' && current.slideImage && (
+              <div
+                key={`${deck}-${safeIndex}-stage-orig`}
+                className="relative w-full aspect-[16/9] bg-[#121212] border border-[#f2efeb]/25 shadow-2xl overflow-hidden flex items-center justify-center animate-slide-enter"
+              >
                 <img
                   src={current.slideImage}
                   alt={current.title.replace(/\n/g, ' ')}
                   className="w-full h-full object-contain"
                   loading="eager"
                 />
-                <div className="absolute top-2 left-2 bg-[#1c1c1c]/90 text-[#f2efeb] px-2 py-0.5 font-mono text-[9px] uppercase tracking-widest border border-[#f2efeb]/25 pointer-events-none">
-                  Slide {String(safeIndex + 1).padStart(2, '0')} · Saberes França-Brasil 2026
-                </div>
               </div>
             )}
 
-            {/* Title & Analytical Points */}
-            {(stageDisplayMode === 'text' || stageDisplayMode === 'split' || !current.slideImage) && (
+            {/* Pure Text Mode */}
+            {(stageDisplayMode === 'text' || (stageDisplayMode === 'original' && !current.slideImage)) && (
               <div className="space-y-4">
                 <h1 className="font-serif font-light text-2xl sm:text-3xl lg:text-4xl leading-[1.1] text-[#f2efeb] whitespace-pre-line">
                   {current.title}
@@ -339,8 +380,8 @@ export function PresenterStage({
               </div>
             )}
 
-            {stageDisplayMode === 'slide' && current.slideImage && (
-              <div className="pt-2">
+            {stageDisplayMode !== 'text' && (
+              <div className="pt-1">
                 <p className="font-serif italic text-base text-[#f2efeb]/80">
                   {current.title.replace(/\n/g, ' ')}
                 </p>
@@ -396,15 +437,16 @@ export function PresenterStage({
 
             {nextSlide ? (
               <div className="space-y-3">
-                {nextSlide.slideImage && (
-                  <div className="relative aspect-[16/9] w-full bg-[#121212] border border-[#f2efeb]/20 overflow-hidden shadow-inner">
-                    <img
-                      src={nextSlide.slideImage}
-                      alt={nextSlide.title.replace(/\n/g, ' ')}
-                      className="w-full h-full object-contain"
-                    />
-                  </div>
-                )}
+                <div className="relative aspect-[16/9] w-full bg-[#121212] border border-[#f2efeb]/20 overflow-hidden shadow-inner">
+                  <SlideStageCanvas
+                    deck={deck}
+                    lang={lang}
+                    slideIndex={safeIndex + 1}
+                    totalSlides={slides.length}
+                    slide={nextSlide}
+                    variant="compact"
+                  />
+                </div>
                 <h2 className="font-serif text-lg text-[#f2efeb]">
                   {nextSlide.title.replace(/\n/g, ' ')}
                 </h2>

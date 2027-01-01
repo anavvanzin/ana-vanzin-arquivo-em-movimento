@@ -19,7 +19,8 @@ import {
   X,
 } from 'lucide-react';
 import { BroadsheetLang } from '../data/broadsheetEditionData';
-import { DeckId, LangCode, SlideItem } from '../types';
+import { SlideItem } from '../types';
+import { SlideStageCanvas } from './SlideStageCanvas';
 
 interface SlideProjectionModalProps {
   isOpen: boolean;
@@ -44,6 +45,7 @@ export function SlideProjectionModal({
 }: SlideProjectionModalProps) {
   const [showNotes, setShowNotes] = useState(false);
   const [isFullscreen, setIsFullscreen] = useState(false);
+  const [viewMode, setViewMode] = useState<'editorial' | 'original'>('editorial');
 
   const safeNumber = Math.max(1, Math.min(13, slideNumber));
   const slideIndex = safeNumber - 1;
@@ -93,7 +95,9 @@ export function SlideProjectionModal({
       toggleNotes: 'Roteiro de Tribuna',
       fullPresenter: 'Modo Apresentador Completo',
       openReader: 'Leitor Detalhado',
-      googleSlides: 'Abrir no Google Slides',
+      editorial: 'Composição',
+      original: 'Original',
+      shortcuts: 'Atalhos: ← / → navegar · Esc fechar · N notas',
     },
     en: {
       slideLabel: 'SLIDE',
@@ -105,7 +109,9 @@ export function SlideProjectionModal({
       toggleNotes: 'Lectern Script',
       fullPresenter: 'Full Presenter Stage',
       openReader: 'Detailed Folio Reader',
-      googleSlides: 'Open in Google Slides',
+      editorial: 'Editorial',
+      original: 'Original',
+      shortcuts: 'Shortcuts: ← / → navigate · Esc close · N script',
     },
     fr: {
       slideLabel: 'DIAPOSITIVE',
@@ -117,7 +123,9 @@ export function SlideProjectionModal({
       toggleNotes: 'Texte de Conférence',
       fullPresenter: 'Mode Présentateur Complet',
       openReader: 'Lecteur Détaillé',
-      googleSlides: 'Ouvrir dans Google Slides',
+      editorial: 'Composition',
+      original: 'Original',
+      shortcuts: 'Raccourcis : ← / → naviguer · Esc fermer · N notes',
     },
   }[lang];
 
@@ -149,6 +157,30 @@ export function SlideProjectionModal({
         </div>
 
         <div className="flex items-center gap-2">
+          <div className="flex items-center border border-[#f2efeb]/25 bg-[#121212] p-0.5 font-mono text-[10px] uppercase tracking-wider">
+            <button
+              type="button"
+              onClick={() => setViewMode('editorial')}
+              className={`px-2 py-1 transition-colors whitespace-nowrap shrink-0 ${
+                viewMode === 'editorial'
+                  ? 'bg-[#f2efeb] text-[#1c1c1c] font-bold'
+                  : 'text-[#f2efeb]/70 hover:text-[#f2efeb]'
+              }`}
+            >
+              {labels.editorial}
+            </button>
+            <button
+              type="button"
+              onClick={() => setViewMode('original')}
+              className={`px-2 py-1 transition-colors whitespace-nowrap shrink-0 ${
+                viewMode === 'original'
+                  ? 'bg-[#f2efeb] text-[#1c1c1c] font-bold'
+                  : 'text-[#f2efeb]/70 hover:text-[#f2efeb]'
+              }`}
+            >
+              {labels.original}
+            </button>
+          </div>
 
           <button
             type="button"
@@ -193,25 +225,36 @@ export function SlideProjectionModal({
             showNotes ? 'lg:max-w-[70%]' : 'max-w-full'
           }`}
         >
-          <div className="relative w-full max-w-6xl aspect-[16/9] bg-[#0d0d0d] border-[1.5px] border-[#f2efeb]/25 shadow-2xl flex items-center justify-center overflow-hidden">
-            <img
-              src={slideImageSrc}
-              alt={`Lâmina ${safeNumber}: ${currentSlide?.title || 'Saberes França-Brasil 2026'}`}
-              className="w-full h-full object-contain"
-              loading="eager"
-            />
-
-            {/* Subtle Overlay Corner Tag */}
-            <div className="absolute bottom-3 left-3 bg-[#1c1c1c]/90 text-[#f2efeb] px-2.5 py-1 font-mono text-[9px] uppercase tracking-widest border border-white/20 backdrop-blur-sm pointer-events-none">
-              SLIDE {String(safeNumber).padStart(2, '0')} / 13
-            </div>
+          <div className="group relative w-full max-w-6xl aspect-[16/9] bg-[#0d0d0d] border-[1.5px] border-[#f2efeb]/25 shadow-2xl flex items-center justify-center overflow-hidden">
+            {viewMode === 'editorial' && currentSlide ? (
+              <div
+                key={`${lang}-${safeNumber}-modal-ed`}
+                className="w-full h-full animate-slide-enter"
+              >
+                <SlideStageCanvas
+                  deck="representacao"
+                  lang={lang}
+                  slideIndex={slideIndex}
+                  totalSlides={slides.length}
+                  slide={currentSlide}
+                />
+              </div>
+            ) : (
+              <img
+                key={`${safeNumber}-modal-orig`}
+                src={slideImageSrc}
+                alt={`Lâmina ${safeNumber}: ${currentSlide?.title || 'Saberes França-Brasil 2026'}`}
+                className="w-full h-full object-contain animate-slide-enter"
+                loading="eager"
+              />
+            )}
 
             {/* Quick Next/Prev floating arrows */}
             {safeNumber > 1 && (
               <button
                 type="button"
                 onClick={() => onNavigateSlide(safeNumber - 1)}
-                className="absolute left-3 top-1/2 -translate-y-1/2 p-2.5 bg-[#1c1c1c]/80 hover:bg-[#1c1c1c] text-[#f2efeb] border border-white/20 transition-all opacity-0 hover:opacity-100 group-hover:opacity-100 focus:opacity-100"
+                className="absolute left-3 top-1/2 -translate-y-1/2 z-20 p-2.5 bg-[#1c1c1c]/85 hover:bg-[#7e2a1f] text-[#f2efeb] border border-white/25 transition-opacity opacity-70 sm:opacity-0 sm:group-hover:opacity-100 focus:opacity-100"
                 aria-label={labels.prev}
               >
                 <ArrowLeft className="w-4 h-4" />
@@ -221,7 +264,7 @@ export function SlideProjectionModal({
               <button
                 type="button"
                 onClick={() => onNavigateSlide(safeNumber + 1)}
-                className="absolute right-3 top-1/2 -translate-y-1/2 p-2.5 bg-[#1c1c1c]/80 hover:bg-[#1c1c1c] text-[#f2efeb] border border-white/20 transition-all opacity-0 hover:opacity-100 group-hover:opacity-100 focus:opacity-100"
+                className="absolute right-3 top-1/2 -translate-y-1/2 z-20 p-2.5 bg-[#1c1c1c]/85 hover:bg-[#7e2a1f] text-[#f2efeb] border border-white/25 transition-opacity opacity-70 sm:opacity-0 sm:group-hover:opacity-100 focus:opacity-100"
                 aria-label={labels.next}
               >
                 <ArrowRight className="w-4 h-4" />
@@ -339,7 +382,7 @@ export function SlideProjectionModal({
                     ? 'bg-[#7e2a1f] border-[#e5988b] text-[#f2efeb] font-bold scale-110'
                     : 'border-[#f2efeb]/20 text-[#f2efeb]/60 hover:border-[#f2efeb]/60 hover:text-[#f2efeb]'
                 }`}
-                title={`Ir para lâmina ${num}`}
+                title={slides[num - 1]?.title.replace(/\n/g, ' ') || `${labels.slideLabel} ${num}`}
               >
                 {String(num).padStart(2, '0')}
               </button>
@@ -348,7 +391,7 @@ export function SlideProjectionModal({
         </div>
 
         <div className="font-mono text-[10px] text-[#f2efeb]/50 hidden lg:block">
-          Atalhos: ← / → navegar · Esc fechar · N notas
+          {labels.shortcuts}
         </div>
       </footer>
     </div>

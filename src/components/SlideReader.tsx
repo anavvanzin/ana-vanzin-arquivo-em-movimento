@@ -1,4 +1,5 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
+import DOMPurify from 'dompurify';
 import {
   ArrowLeft,
   ArrowRight,
@@ -6,17 +7,71 @@ import {
   Columns2,
   Expand,
   ExternalLink,
+  Layers,
+  LayoutGrid,
   Link2,
   List,
   Maximize2,
   PenLine,
   Presentation,
   Printer,
+  Scale,
+  Search,
+  Trash2,
 } from 'lucide-react';
 import { getAtlasForSlide, LANGUAGES } from '../data/atlasCatalog';
 import { PORTAL_COPY } from '../data/portalCopy';
-import { AtlasEntry, DeckId, LangCode, ReviewStatus, SlideItem, UIStrings } from '../types';
+import { SvgDraftRecord } from '../hooks/useLabDraftStore';
+import { AtlasEntry, DeckId, LabTabId, LangCode, ReviewStatus, SlideItem, UIStrings } from '../types';
 import { ArchivalPlateImage } from './ArchivalPlateImage';
+import { SlideStageCanvas } from './SlideStageCanvas';
+
+const READER_LABELS: Record<
+  LangCode,
+  {
+    editorialView: string;
+    originalPptx: string;
+    filmstrip: string;
+    originalNotice: string;
+    notesHeading: string;
+  }
+> = {
+  pt: {
+    editorialView: 'Composição',
+    originalPptx: 'Original PPTX',
+    filmstrip: 'Miniaturas',
+    originalNotice: 'Captura original em inglês (exportação PPTX)',
+    notesHeading: 'Notas e leitura analítica',
+  },
+  en: {
+    editorialView: 'Editorial',
+    originalPptx: 'Original PPTX',
+    filmstrip: 'Filmstrip',
+    originalNotice: 'Original English export (PPTX capture)',
+    notesHeading: 'Analytical reading notes',
+  },
+  fr: {
+    editorialView: 'Composition',
+    originalPptx: 'Original PPTX',
+    filmstrip: 'Vignettes',
+    originalNotice: 'Capture originale en anglais (export PPTX)',
+    notesHeading: 'Notes de lecture analytique',
+  },
+  it: {
+    editorialView: 'Composizione',
+    originalPptx: 'Originale PPTX',
+    filmstrip: 'Miniature',
+    originalNotice: 'Cattura originale in inglese (export PPTX)',
+    notesHeading: 'Note di lettura analitica',
+  },
+  nl: {
+    editorialView: 'Compositie',
+    originalPptx: 'Origineel PPTX',
+    filmstrip: 'Miniaturen',
+    originalNotice: 'Originele Engelse export (PPTX-opname)',
+    notesHeading: 'Analytische leesnotities',
+  },
+};
 
 interface SlideReaderProps {
   deck: DeckId;
@@ -33,6 +88,9 @@ interface SlideReaderProps {
   onOpenPresenter: () => void;
   onOpenStudioForSlide: () => void;
   onOpenSources: () => void;
+  attachedSvgDraft?: SvgDraftRecord | null;
+  onDiscardSvgDraft?: (slideKey: string) => void;
+  onOpenLab?: (tab: LabTabId) => void;
   onNotify: (msg: string) => void;
 }
 
@@ -51,14 +109,34 @@ export function SlideReader({
   onOpenPresenter,
   onOpenStudioForSlide,
   onOpenSources,
+  attachedSvgDraft = null,
+  onDiscardSvgDraft,
+  onOpenLab,
   onNotify,
 }: SlideReaderProps) {
   const [tocOpen, setTocOpen] = useState(false);
+  const [filmstripOpen, setFilmstripOpen] = useState(false);
+  const [stageView, setStageView] = useState<'editorial' | 'original' | 'draft'>('editorial');
 
   const safeIndex = Math.max(0, Math.min(slides.length - 1, slideIndex));
   const current = slides[safeIndex];
   const linkedAtlas = getAtlasForSlide(deck, safeIndex);
   const copy = PORTAL_COPY[lang] || PORTAL_COPY.pt;
+  const rLabels = READER_LABELS[lang] || READER_LABELS.pt;
+
+  const sanitizedDraftSvg = useMemo(() => {
+    if (!attachedSvgDraft?.editedSvg) return '';
+    return DOMPurify.sanitize(attachedSvgDraft.editedSvg, {
+      USE_PROFILES: { svg: true },
+      ADD_ATTR: ['viewBox', 'preserveAspectRatio', 'xmlns', 'data-layer-hidden'],
+    });
+  }, [attachedSvgDraft]);
+
+  useEffect(() => {
+    if (!attachedSvgDraft && stageView === 'draft') {
+      setStageView('editorial');
+    }
+  }, [attachedSvgDraft, stageView]);
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
@@ -173,10 +251,28 @@ export function SlideReader({
                 type="button"
                 onClick={() => setTocOpen((v) => !v)}
                 aria-expanded={tocOpen}
-                className="inline-flex items-center gap-1.5 px-3.5 py-2 font-mono text-[10px] uppercase tracking-[0.1em] border border-[#1c1c1c] dark:border-[#f2efeb]/65 text-[#1c1c1c] dark:text-[#f2efeb] hover:bg-[#1c1c1c] hover:text-[#f2efeb] dark:hover:bg-[#f2efeb] dark:hover:text-[#0d0d0d] transition-colors whitespace-nowrap shrink-0"
+                className={`inline-flex items-center gap-1.5 px-3.5 py-2 font-mono text-[10px] uppercase tracking-[0.1em] border transition-colors whitespace-nowrap shrink-0 ${
+                  tocOpen
+                    ? 'bg-[#1c1c1c] dark:bg-[#f2efeb] text-[#f2efeb] dark:text-[#0d0d0d] border-[#1c1c1c] dark:border-[#f2efeb]'
+                    : 'border-[#1c1c1c] dark:border-[#f2efeb]/65 text-[#1c1c1c] dark:text-[#f2efeb] hover:bg-[#1c1c1c] hover:text-[#f2efeb] dark:hover:bg-[#f2efeb] dark:hover:text-[#0d0d0d]'
+                }`}
               >
                 <List className="w-3.5 h-3.5" />
                 <span>{ui.toc}</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setFilmstripOpen((v) => !v)}
+                aria-expanded={filmstripOpen}
+                className={`inline-flex items-center gap-1.5 px-3.5 py-2 font-mono text-[10px] uppercase tracking-[0.1em] border transition-colors whitespace-nowrap shrink-0 ${
+                  filmstripOpen
+                    ? 'bg-[#1c1c1c] dark:bg-[#f2efeb] text-[#f2efeb] dark:text-[#0d0d0d] border-[#1c1c1c] dark:border-[#f2efeb]'
+                    : 'border-[#1c1c1c]/45 dark:border-[#f2efeb]/45 text-[#1c1c1c] dark:text-[#f2efeb] hover:border-[#1c1c1c] hover:bg-[#1c1c1c] hover:text-[#f2efeb] dark:hover:border-[#f2efeb] dark:hover:bg-[#f2efeb] dark:hover:text-[#0d0d0d]'
+                }`}
+              >
+                <LayoutGrid className="w-3.5 h-3.5" />
+                <span>{rLabels.filmstrip}</span>
               </button>
             </div>
 
@@ -273,6 +369,65 @@ export function SlideReader({
           </nav>
         )}
 
+        {/* Collapsible Visual Thumbnail Filmstrip */}
+        {filmstripOpen && (
+          <div
+            aria-label={rLabels.filmstrip}
+            className="p-4 sm:p-5 bg-white/75 dark:bg-[#161616] backdrop-blur-[4px] border border-[#1c1c1c]/35 dark:border-[#f2efeb]/35 space-y-3"
+          >
+            <div className="flex items-center justify-between">
+              <p className="font-mono text-[10px] uppercase tracking-[0.14em] text-[#1c1c1c]/70 dark:text-[#f2efeb]/75">
+                {rLabels.filmstrip} · {slides.length} {deck === 'trajeto' ? ui.trajeto : ui.representacao}
+              </p>
+              <button
+                type="button"
+                onClick={() => setFilmstripOpen(false)}
+                className="font-mono text-[10px] uppercase tracking-[0.12em] text-[#7e2a1f] dark:text-[#e5988b] hover:underline"
+              >
+                {ui.close}
+              </button>
+            </div>
+            <div className="flex gap-3 overflow-x-auto pb-2">
+              {slides.map((s, idx) => {
+                const active = idx === safeIndex;
+                return (
+                  <button
+                    key={idx}
+                    type="button"
+                    onClick={() => onChangeSlide(idx)}
+                    aria-current={active ? 'true' : undefined}
+                    className={`group shrink-0 w-40 sm:w-44 text-left transition-all focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#7e2a1f] dark:focus-visible:outline-[#e5988b] ${
+                      active
+                        ? 'ring-2 ring-[#7e2a1f] dark:ring-[#e5988b]'
+                        : 'opacity-80 hover:opacity-100 border border-[#1c1c1c]/20 dark:border-[#f2efeb]/20'
+                    }`}
+                  >
+                    <div className="w-full aspect-[16/9] overflow-hidden bg-[#171513]">
+                      <SlideStageCanvas
+                        deck={deck}
+                        lang={lang}
+                        slideIndex={idx}
+                        totalSlides={slides.length}
+                        slide={s}
+                        variant="thumb"
+                      />
+                    </div>
+                    <p
+                      className={`px-2 py-1.5 font-mono text-[9px] truncate ${
+                        active
+                          ? 'bg-[#7e2a1f] dark:bg-[#e5988b] text-[#f2efeb] dark:text-[#0d0d0d] font-bold'
+                          : 'bg-[#f2efeb] dark:bg-[#1e1e1e] text-[#1c1c1c]/80 dark:text-[#f2efeb]/80'
+                      }`}
+                    >
+                      {String(idx + 1).padStart(2, '0')} · {s.title.replace(/\n/g, ' ')}
+                    </p>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        )}
+
         {/* Asymmetric Two-Column Museum Folio Canvas */}
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-10 items-start min-h-[460px]">
           {/* Left Margin Rail (Folio Number + Linked Study Plates) */}
@@ -366,72 +521,189 @@ export function SlideReader({
           {/* Main Slide Reading Folio */}
           <article
             id={`slide-${String(safeIndex + 1).padStart(2, '0')}`}
-            className="lg:col-span-9 p-7 sm:p-10 lg:p-12 bg-white/75 dark:bg-[#161616] backdrop-blur-[4px] border-[1.5px] border-[#1c1c1c] dark:border-[#f2efeb]/65 space-y-8"
+            className="lg:col-span-9 p-5 sm:p-8 lg:p-10 bg-white/75 dark:bg-[#161616] backdrop-blur-[4px] border border-[#1c1c1c]/35 dark:border-[#f2efeb]/35 space-y-7"
           >
-            <header className="border-b border-[#1c1c1c]/15 dark:border-[#f2efeb]/20 pb-6">
-              <h1 className="font-serif font-light text-3xl sm:text-4xl lg:text-[3rem] leading-[1.08] text-[#1c1c1c] dark:text-[#f2efeb] whitespace-pre-line">
-                {current.title}
-              </h1>
-            </header>
+            {/* Stage Toolbar: Composition / Original PPTX Switch + Quick Presenter */}
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div className="flex items-center gap-2 font-mono text-[10px] uppercase tracking-[0.12em] text-[#1c1c1c]/65 dark:text-[#f2efeb]/70">
+                <span className="tabular-nums text-[#7e2a1f] dark:text-[#e5988b] font-bold">
+                  {String(safeIndex + 1).padStart(2, '0')} / {String(slides.length).padStart(2, '0')}
+                </span>
+                <span aria-hidden="true">·</span>
+                <span className="truncate max-w-[260px] sm:max-w-md">{current.title.replace(/\n/g, ' ')}</span>
+              </div>
 
-            {/* Authentic 16:9 Slide Presentation Visual */}
-            {current.slideImage && (
-              <div className="relative group w-full bg-[#1c1c1c] border-[1.5px] border-[#1c1c1c] dark:border-[#f2efeb]/65 shadow-[4px_4px_0px_0px_#1c1c1c] dark:shadow-[4px_4px_0px_0px_rgba(242,239,235,0.2)] overflow-hidden">
-                <div className="relative aspect-[16/9] w-full bg-[#151515] flex items-center justify-center">
-                  <img
-                    src={current.slideImage}
-                    alt={current.title.replace(/\n/g, ' ')}
-                    className="w-full h-full object-contain"
-                    loading="eager"
-                  />
-                  <div className="absolute top-3 left-3 bg-[#1c1c1c]/90 text-[#f2efeb] px-2.5 py-1 font-mono text-[9px] uppercase tracking-widest border border-[#f2efeb]/20 backdrop-blur-sm pointer-events-none">
-                    Slide {String(safeIndex + 1).padStart(2, '0')} / {String(slides.length).padStart(2, '0')} · Saberes França-Brasil 2026
-                  </div>
-                  <div className="absolute bottom-3 right-3 flex items-center gap-2 opacity-0 group-hover:opacity-100 transition-opacity duration-200">
+              <div className="flex flex-wrap items-center gap-2">
+                {(current.slideImage || attachedSvgDraft) && (
+                  <div
+                    role="group"
+                    aria-label="Visualização da lâmina"
+                    className="flex items-center border border-[#1c1c1c]/30 dark:border-[#f2efeb]/35 bg-[#f2efeb] dark:bg-[#121212] p-0.5 font-mono text-[10px] uppercase tracking-wider"
+                  >
                     <button
                       type="button"
-                      onClick={onOpenPresenter}
-                      className="px-2.5 py-1 bg-[#f2efeb] dark:bg-[#161616] text-[#1c1c1c] dark:text-[#f2efeb] font-mono text-[10px] uppercase tracking-wider border border-[#1c1c1c] dark:border-[#f2efeb]/50 hover:bg-white dark:hover:bg-[#e5988b] dark:hover:text-[#0d0d0d] dark:hover:border-[#e5988b] inline-flex items-center gap-1.5 shadow-sm transition-colors"
-                      title={`${copy.presenterShortBtn} (P)`}
+                      onClick={() => setStageView('editorial')}
+                      className={`px-2.5 py-1 transition-colors whitespace-nowrap shrink-0 ${
+                        stageView === 'editorial'
+                          ? 'bg-[#1c1c1c] dark:bg-[#f2efeb] text-[#f2efeb] dark:text-[#0d0d0d] font-bold'
+                          : 'text-[#1c1c1c]/70 dark:text-[#f2efeb]/75 hover:text-[#1c1c1c] dark:hover:text-[#f2efeb]'
+                      }`}
                     >
-                      <Maximize2 className="w-3 h-3" />
-                      <span>{copy.presenterShortBtn}</span>
+                      {rLabels.editorialView}
                     </button>
+                    {current.slideImage && (
+                      <button
+                        type="button"
+                        onClick={() => setStageView('original')}
+                        className={`px-2.5 py-1 transition-colors whitespace-nowrap shrink-0 ${
+                          stageView === 'original'
+                            ? 'bg-[#1c1c1c] dark:bg-[#f2efeb] text-[#f2efeb] dark:text-[#0d0d0d] font-bold'
+                            : 'text-[#1c1c1c]/70 dark:text-[#f2efeb]/75 hover:text-[#1c1c1c] dark:hover:text-[#f2efeb]'
+                        }`}
+                      >
+                        {rLabels.originalPptx}
+                      </button>
+                    )}
+                    {attachedSvgDraft && (
+                      <button
+                        type="button"
+                        onClick={() => setStageView('draft')}
+                        className={`px-2.5 py-1 transition-colors whitespace-nowrap shrink-0 ${
+                          stageView === 'draft'
+                            ? 'bg-[#7e2a1f] dark:bg-[#e5988b] text-[#f2efeb] dark:text-[#0d0d0d] font-bold'
+                            : 'text-[#7e2a1f] dark:text-[#e5988b] hover:opacity-80'
+                        }`}
+                      >
+                        Draft SVG
+                      </button>
+                    )}
                   </div>
+                )}
+
+                <button
+                  type="button"
+                  onClick={onOpenPresenter}
+                  className="inline-flex items-center gap-1.5 px-2.5 py-1.5 border border-[#1c1c1c]/35 dark:border-[#f2efeb]/40 text-[#1c1c1c] dark:text-[#f2efeb] hover:bg-[#1c1c1c] hover:text-[#f2efeb] dark:hover:bg-[#f2efeb] dark:hover:text-[#0d0d0d] font-mono text-[10px] uppercase tracking-wider transition-colors whitespace-nowrap shrink-0"
+                  title={`${copy.presenterShortBtn} (P)`}
+                >
+                  <Maximize2 className="w-3 h-3" />
+                  <span className="hidden sm:inline">{copy.presenterShortBtn}</span>
+                </button>
+              </div>
+            </div>
+
+            {attachedSvgDraft && (
+              <div className="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-[#7e2a1f]/25 dark:border-[#e5988b]/30 font-mono text-[10px] uppercase tracking-wider text-[#7e2a1f] dark:text-[#e5988b]">
+                <span>Non-destructive Draft SVG attached</span>
+                <div className="flex items-center gap-3">
+                  {onOpenLab && (
+                    <button
+                      type="button"
+                      onClick={() => onOpenLab('svg')}
+                      className="hover:underline"
+                    >
+                      Edit layers
+                    </button>
+                  )}
+                  {onDiscardSvgDraft && (
+                    <button
+                      type="button"
+                      onClick={() => onDiscardSvgDraft(attachedSvgDraft.slideKey)}
+                      className="inline-flex items-center gap-1 hover:underline"
+                    >
+                      <Trash2 className="w-3 h-3" />
+                      <span>Discard draft</span>
+                    </button>
+                  )}
                 </div>
               </div>
             )}
 
-            {/* Analytical Blocks */}
-            <div
-              className={
-                isTwoColumnComparison || isFourFunctionsGrid
-                  ? 'grid grid-cols-1 md:grid-cols-2 gap-6 items-stretch'
-                  : 'space-y-6 max-w-[68ch]'
-              }
-            >
-              {current.blocks.map((block, bIdx) => (
-                <div
-                  key={bIdx}
-                  className={
-                    isTwoColumnComparison || isFourFunctionsGrid
-                      ? 'p-5 bg-[#f2efeb]/75 dark:bg-[#1e1e1e] border border-[#1c1c1c]/20 dark:border-[#f2efeb]/25 space-y-2.5'
-                      : block.label
-                      ? 'pt-4 border-t border-[#1c1c1c]/12 dark:border-[#f2efeb]/15 first:pt-0 first:border-t-0 space-y-1.5'
-                      : 'space-y-1.5'
-                  }
-                >
-                  {block.label && (
-                    <p className="font-mono text-[10px] uppercase tracking-[0.16em] text-[#7e2a1f] dark:text-[#e5988b]">
-                      {block.label}
-                    </p>
-                  )}
-                  <p className="text-base sm:text-[1.0625rem] leading-[1.7] text-[#1c1c1c]/90 dark:text-[#f2efeb]/90 whitespace-pre-line">
-                    {block.text}
-                  </p>
-                </div>
-              ))}
+            {/* Primary 16:9 Live Editorial Slide Stage (or Original PPTX Capture / Draft SVG) */}
+            <div className="relative group w-full border border-[#1c1c1c]/30 dark:border-[#f2efeb]/35 shadow-sm overflow-hidden bg-[#171513]">
+              <div className="relative aspect-[16/9] w-full flex items-center justify-center">
+                {stageView === 'draft' && sanitizedDraftSvg ? (
+                  <div
+                    key={`${deck}-${lang}-${safeIndex}-draft`}
+                    className="w-full h-full bg-[#f2efeb] dark:bg-[#151515] p-3 flex items-center justify-center [&>svg]:w-full [&>svg]:h-full animate-slide-enter"
+                    dangerouslySetInnerHTML={{ __html: sanitizedDraftSvg }}
+                  />
+                ) : stageView === 'original' && current.slideImage ? (
+                  <div
+                    key={`${deck}-${safeIndex}-orig`}
+                    className="relative w-full h-full flex items-center justify-center bg-[#151515] animate-slide-enter"
+                  >
+                    <img
+                      src={current.slideImage}
+                      alt={current.title.replace(/\n/g, ' ')}
+                      className="w-full h-full object-contain"
+                      loading="eager"
+                    />
+                    <div className="absolute top-3 left-3 bg-[#1c1c1c]/90 text-[#f2efeb] px-2.5 py-1 font-mono text-[9px] uppercase tracking-wider border border-[#f2efeb]/20 pointer-events-none">
+                      {rLabels.originalNotice}
+                    </div>
+                  </div>
+                ) : (
+                  <div
+                    key={`${deck}-${lang}-${safeIndex}-ed`}
+                    className="w-full h-full animate-slide-enter"
+                  >
+                    <SlideStageCanvas
+                      deck={deck}
+                      lang={lang}
+                      slideIndex={safeIndex}
+                      totalSlides={slides.length}
+                      slide={current}
+                      sourceLabel={ui.source}
+                      plates={linkedAtlas}
+                      onOpenPlate={(plate, compareId) => onOpenLightbox(plate, compareId)}
+                    />
+                  </div>
+                )}
+              </div>
             </div>
+
+            {/* Structured Analytical Reading Notes Below Stage */}
+            <section aria-label={rLabels.notesHeading} className="pt-6 border-t border-[#1c1c1c]/15 dark:border-[#f2efeb]/20 space-y-5">
+              <div className="flex flex-wrap items-baseline justify-between gap-2">
+                <p className="font-mono text-[10px] uppercase tracking-[0.16em] text-[#1c1c1c]/55 dark:text-[#f2efeb]/65">
+                  {rLabels.notesHeading}
+                </p>
+                <span className="font-mono text-[10px] uppercase tracking-[0.12em] text-[#1c1c1c]/50 dark:text-[#f2efeb]/55">
+                  {lang.toUpperCase()}
+                </span>
+              </div>
+
+              <div
+                className={
+                  isTwoColumnComparison || isFourFunctionsGrid
+                    ? 'grid grid-cols-1 md:grid-cols-2 gap-x-8 gap-y-5 items-start'
+                    : 'space-y-5 max-w-[68ch]'
+                }
+              >
+                {current.blocks.map((block, bIdx) => (
+                  <div
+                    key={bIdx}
+                    className={
+                      isTwoColumnComparison || isFourFunctionsGrid
+                        ? 'pt-3 border-t border-[#1c1c1c]/15 dark:border-[#f2efeb]/18 space-y-1.5'
+                        : block.label
+                        ? 'pt-4 border-t border-[#1c1c1c]/12 dark:border-[#f2efeb]/15 first:pt-0 first:border-t-0 space-y-1.5'
+                        : 'space-y-1.5'
+                    }
+                  >
+                    {block.label && (
+                      <p className="font-mono text-[10px] uppercase tracking-[0.16em] text-[#7e2a1f] dark:text-[#e5988b]">
+                        {block.label}
+                      </p>
+                    )}
+                    <p className="text-[0.95rem] sm:text-base leading-[1.7] text-[#1c1c1c]/90 dark:text-[#f2efeb]/88 whitespace-pre-line">
+                      {block.text}
+                    </p>
+                  </div>
+                ))}
+              </div>
+            </section>
 
             {/* Methodological Footnote & Primary Source */}
             {(current.footer || current.source) && (
@@ -489,6 +761,38 @@ export function SlideReader({
           </div>
 
           <div className="flex flex-wrap items-center justify-center gap-2">
+            {onOpenLab && (
+              <>
+                <button
+                  type="button"
+                  onClick={() => onOpenLab('svg')}
+                  className="inline-flex items-center gap-1.5 px-3 py-2 font-mono text-[10px] uppercase tracking-[0.1em] border border-[#1c1c1c]/40 dark:border-[#f2efeb]/45 text-[#1c1c1c] dark:text-[#f2efeb] hover:border-[#7e2a1f] hover:text-[#7e2a1f] dark:hover:border-[#e5988b] dark:hover:text-[#e5988b] transition-colors whitespace-nowrap shrink-0"
+                  title="Open slide in SVG Layers Lab"
+                >
+                  <Layers className="w-3.5 h-3.5" />
+                  <span>SVG Layers</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => onOpenLab('rubric')}
+                  className="inline-flex items-center gap-1.5 px-3 py-2 font-mono text-[10px] uppercase tracking-[0.1em] border border-[#1c1c1c]/40 dark:border-[#f2efeb]/45 text-[#1c1c1c] dark:text-[#f2efeb] hover:border-[#7e2a1f] hover:text-[#7e2a1f] dark:hover:border-[#e5988b] dark:hover:text-[#e5988b] transition-colors whitespace-nowrap shrink-0"
+                  title="Score slide rigor and sourcing in Lab"
+                >
+                  <Scale className="w-3.5 h-3.5" />
+                  <span>Score</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => onOpenLab('search')}
+                  className="inline-flex items-center gap-1.5 px-3 py-2 font-mono text-[10px] uppercase tracking-[0.1em] border border-[#1c1c1c]/40 dark:border-[#f2efeb]/45 text-[#1c1c1c] dark:text-[#f2efeb] hover:border-[#7e2a1f] hover:text-[#7e2a1f] dark:hover:border-[#e5988b] dark:hover:text-[#e5988b] transition-colors whitespace-nowrap shrink-0"
+                  title="Find semantically similar slides and plates"
+                >
+                  <Search className="w-3.5 h-3.5" />
+                  <span>Similar</span>
+                </button>
+              </>
+            )}
+
             <button
               type="button"
               onClick={onOpenStudioForSlide}

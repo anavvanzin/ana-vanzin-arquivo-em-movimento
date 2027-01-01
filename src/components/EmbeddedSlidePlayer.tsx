@@ -16,6 +16,7 @@ import { getAtlasForSlide, LANGUAGES } from '../data/atlasCatalog';
 import { PORTAL_COPY } from '../data/portalCopy';
 import { AtlasEntry, DeckId, LangCode, SlideItem, UIStrings } from '../types';
 import { ArchivalPlateImage } from './ArchivalPlateImage';
+import { SlideStageCanvas } from './SlideStageCanvas';
 
 interface EmbeddedSlidePlayerProps {
   lang: LangCode;
@@ -41,6 +42,7 @@ const PLAYER_LABELS: Record<
     exitFullscreen: string;
     notesBtn: string;
     visualMode: string;
+    originalMode: string;
     textMode: string;
     readerBtn: string;
     presenterBtn: string;
@@ -59,7 +61,8 @@ const PLAYER_LABELS: Record<
     fullscreen: 'Tela cheia',
     exitFullscreen: 'Sair da tela cheia',
     notesBtn: 'Roteiro & Texto',
-    visualMode: 'Lâmina',
+    visualMode: 'Composição',
+    originalMode: 'Original',
     textMode: 'Texto',
     readerBtn: 'Leitor detalhado',
     presenterBtn: 'Palco',
@@ -77,7 +80,8 @@ const PLAYER_LABELS: Record<
     fullscreen: 'Fullscreen',
     exitFullscreen: 'Exit fullscreen',
     notesBtn: 'Script & Text',
-    visualMode: 'Slide',
+    visualMode: 'Editorial',
+    originalMode: 'Original',
     textMode: 'Text',
     readerBtn: 'Detailed reader',
     presenterBtn: 'Presenter',
@@ -95,7 +99,8 @@ const PLAYER_LABELS: Record<
     fullscreen: 'Plein écran',
     exitFullscreen: 'Quitter le plein écran',
     notesBtn: 'Texte & Notes',
-    visualMode: 'Diapo',
+    visualMode: 'Composition',
+    originalMode: 'Original',
     textMode: 'Texte',
     readerBtn: 'Lecteur détaillé',
     presenterBtn: 'Présentateur',
@@ -113,7 +118,8 @@ const PLAYER_LABELS: Record<
     fullscreen: 'Schermo intero',
     exitFullscreen: 'Esci da schermo intero',
     notesBtn: 'Testo & Note',
-    visualMode: 'Diapo',
+    visualMode: 'Composizione',
+    originalMode: 'Originale',
     textMode: 'Testo',
     readerBtn: 'Lettore dettagliato',
     presenterBtn: 'Relatrice',
@@ -131,7 +137,8 @@ const PLAYER_LABELS: Record<
     fullscreen: 'Volledig scherm',
     exitFullscreen: 'Volledig scherm sluiten',
     notesBtn: 'Tekst & Notities',
-    visualMode: 'Dia',
+    visualMode: 'Compositie',
+    originalMode: 'Origineel',
     textMode: 'Tekst',
     readerBtn: 'Gedetailleerde lezer',
     presenterBtn: 'Spreker',
@@ -160,7 +167,7 @@ export function EmbeddedSlidePlayer({
   const [isPlaying, setIsPlaying] = useState<boolean>(false);
   const [autoplaySec, setAutoplaySec] = useState<number>(8);
   const [showNotes, setShowNotes] = useState<boolean>(false);
-  const [stageMode, setStageMode] = useState<'visual' | 'text'>('visual');
+  const [stageMode, setStageMode] = useState<'editorial' | 'original' | 'text'>('editorial');
   const [isExpandedOverlay, setIsExpandedOverlay] = useState<boolean>(false);
   const [isNativeFullscreen, setIsNativeFullscreen] = useState<boolean>(false);
 
@@ -176,13 +183,14 @@ export function EmbeddedSlidePlayer({
 
   const isFullscreenActive = isNativeFullscreen || isExpandedOverlay;
   const hasVisualSlideImage = Boolean(current?.slideImage);
-  const showVisualFrame = hasVisualSlideImage && stageMode === 'visual';
+  const activeStageMode =
+    stageMode === 'original' && !hasVisualSlideImage ? 'editorial' : stageMode;
 
   const handleSelectDeck = useCallback((nextDeck: DeckId) => {
     setActiveDeck(nextDeck);
     setSlideIndex(0);
     setIsPlaying(false);
-    setStageMode('visual');
+    setStageMode('editorial');
   }, []);
 
   const goPrev = useCallback(() => {
@@ -418,19 +426,28 @@ export function EmbeddedSlidePlayer({
           </div>
         </div>
 
-        {/* Continuous Progress Bar */}
+        {/* Continuous Progress Bar + Autoplay Pulse */}
         <div
           role="progressbar"
           aria-label={ui.toc}
           aria-valuemin={1}
           aria-valuemax={slides.length}
           aria-valuenow={safeIndex + 1}
-          className={`w-full h-[3px] ${isFullscreenActive ? 'bg-[#2a2a2a]' : 'bg-[#1c1c1c]/15 dark:bg-[#f2efeb]/15'}`}
+          className={`relative w-full h-[3px] overflow-hidden ${isFullscreenActive ? 'bg-[#2a2a2a]' : 'bg-[#1c1c1c]/15 dark:bg-[#f2efeb]/15'}`}
         >
           <div
             className="h-full bg-[#7e2a1f] dark:bg-[#e5988b] transition-transform duration-200 origin-left"
             style={{ transform: `scaleX(${progressPct / 100})` }}
           />
+          {isPlaying && (
+            <div
+              key={`${activeDeck}-${safeIndex}-${autoplaySec}`}
+              className="absolute inset-0 bg-[#f2efeb]/45 origin-left"
+              style={{
+                animation: `autoplay-progress ${autoplaySec}s linear forwards`,
+              }}
+            />
+          )}
         </div>
 
         {/* Main Player Stage + Optional Side Script/Notes Rail */}
@@ -446,16 +463,36 @@ export function EmbeddedSlidePlayer({
             } p-4 sm:p-6 bg-[#141414] flex items-center justify-center`}
           >
             <div className="relative group w-full max-w-5xl aspect-[16/9] bg-[#0e0e0e] border border-[#f2efeb]/20 overflow-hidden shadow-2xl flex items-center justify-center">
-              {showVisualFrame && current.slideImage ? (
+              {activeStageMode === 'editorial' ? (
+                <div
+                  key={`${activeDeck}-${lang}-${safeIndex}-ed`}
+                  className="w-full h-full animate-slide-enter"
+                >
+                  <SlideStageCanvas
+                    deck={activeDeck}
+                    lang={lang}
+                    slideIndex={safeIndex}
+                    totalSlides={slides.length}
+                    slide={current}
+                    sourceLabel={ui.source}
+                    plates={linkedAtlas}
+                    onOpenPlate={(plate, compareId) => onOpenLightbox(plate, compareId)}
+                  />
+                </div>
+              ) : activeStageMode === 'original' && current.slideImage ? (
                 <img
+                  key={`${activeDeck}-${safeIndex}-orig`}
                   src={current.slideImage}
                   alt={current.title.replace(/\n/g, ' ')}
-                  className="w-full h-full object-contain select-none"
+                  className="w-full h-full object-contain select-none animate-slide-enter"
                   loading="eager"
                 />
               ) : (
-                /* 16:9 Typographic Slide Stage (for DOC. 02 Trajetória & Text Mode) */
-                <div className="w-full h-full bg-[#181818] text-[#f2efeb] p-5 sm:p-8 lg:p-10 flex flex-col justify-between overflow-y-auto">
+                /* 16:9 Pure Text Mode */
+                <div
+                  key={`${activeDeck}-${lang}-${safeIndex}-txt`}
+                  className="w-full h-full bg-[#181818] text-[#f2efeb] p-5 sm:p-8 lg:p-10 flex flex-col justify-between overflow-y-auto animate-slide-enter"
+                >
                   <div className="space-y-4">
                     <div className="flex items-center justify-between gap-3 border-b border-[#f2efeb]/15 pb-2.5 font-mono text-[10px] uppercase tracking-[0.16em]">
                       <span className="text-[#e5988b] font-bold">
@@ -760,44 +797,57 @@ export function EmbeddedSlidePlayer({
 
             {/* Right Controls: Visual/Text switch (for DOC. 01), Notes, Reader, Presenter, Fullscreen */}
             <div className="flex flex-wrap items-center gap-2">
-              {hasVisualSlideImage && (
-                <div
-                  role="group"
-                  aria-label="Modo do quadro"
-                  className={`flex items-center border p-0.5 font-mono text-[10px] uppercase tracking-wider ${
-                    isFullscreenActive
-                      ? 'border-[#f2efeb]/25 bg-[#121212]'
-                      : 'border-[#1c1c1c]/40 dark:border-[#f2efeb]/30 bg-[#f2efeb] dark:bg-[#121212]'
+              <div
+                role="group"
+                aria-label="Modo do quadro"
+                className={`flex items-center border p-0.5 font-mono text-[10px] uppercase tracking-wider ${
+                  isFullscreenActive
+                    ? 'border-[#f2efeb]/25 bg-[#121212]'
+                    : 'border-[#1c1c1c]/40 dark:border-[#f2efeb]/30 bg-[#f2efeb] dark:bg-[#121212]'
+                }`}
+              >
+                <button
+                  type="button"
+                  onClick={() => setStageMode('editorial')}
+                  className={`px-2 py-1 transition-colors whitespace-nowrap shrink-0 ${
+                    activeStageMode === 'editorial'
+                      ? isFullscreenActive
+                        ? 'bg-[#f2efeb] text-[#1c1c1c] font-bold'
+                        : 'bg-[#1c1c1c] dark:bg-[#f2efeb] text-[#f2efeb] dark:text-[#0d0d0d] font-bold'
+                      : 'opacity-70 hover:opacity-100'
                   }`}
                 >
+                  {labels.visualMode}
+                </button>
+                {hasVisualSlideImage && (
                   <button
                     type="button"
-                    onClick={() => setStageMode('visual')}
+                    onClick={() => setStageMode('original')}
                     className={`px-2 py-1 transition-colors whitespace-nowrap shrink-0 ${
-                      stageMode === 'visual'
+                      activeStageMode === 'original'
                         ? isFullscreenActive
                           ? 'bg-[#f2efeb] text-[#1c1c1c] font-bold'
                           : 'bg-[#1c1c1c] dark:bg-[#f2efeb] text-[#f2efeb] dark:text-[#0d0d0d] font-bold'
                         : 'opacity-70 hover:opacity-100'
                     }`}
                   >
-                    {labels.visualMode}
+                    {labels.originalMode}
                   </button>
-                  <button
-                    type="button"
-                    onClick={() => setStageMode('text')}
-                    className={`px-2 py-1 transition-colors whitespace-nowrap shrink-0 ${
-                      stageMode === 'text'
-                        ? isFullscreenActive
-                          ? 'bg-[#f2efeb] text-[#1c1c1c] font-bold'
-                          : 'bg-[#1c1c1c] dark:bg-[#f2efeb] text-[#f2efeb] dark:text-[#0d0d0d] font-bold'
-                        : 'opacity-70 hover:opacity-100'
-                    }`}
-                  >
-                    {labels.textMode}
-                  </button>
-                </div>
-              )}
+                )}
+                <button
+                  type="button"
+                  onClick={() => setStageMode('text')}
+                  className={`px-2 py-1 transition-colors whitespace-nowrap shrink-0 ${
+                    activeStageMode === 'text'
+                      ? isFullscreenActive
+                        ? 'bg-[#f2efeb] text-[#1c1c1c] font-bold'
+                        : 'bg-[#1c1c1c] dark:bg-[#f2efeb] text-[#f2efeb] dark:text-[#0d0d0d] font-bold'
+                      : 'opacity-70 hover:opacity-100'
+                  }`}
+                >
+                  {labels.textMode}
+                </button>
+              </div>
 
               <button
                 type="button"

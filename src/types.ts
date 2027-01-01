@@ -9,7 +9,10 @@ export type ViewMode =
   | 'atlas'
   | 'cabinet3d'
   | 'studio'
-  | 'apparatus';
+  | 'apparatus'
+  | 'lab';
+
+export type LabTabId = 'svg' | 'search' | 'rubric' | 'hall';
 
 export type ReviewStatus = 'pending' | 'approved';
 

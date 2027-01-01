@@ -8,6 +8,7 @@ export interface PortalLocaleStrings {
   navAtlas: string;
   navTranslations: string;
   navSources: string;
+  navLab: string;
   navDrive: string;
   navSlides: string;
   navDocs: string;
@@ -86,6 +87,7 @@ export const PORTAL_COPY: Record<LangCode, PortalLocaleStrings> = {
     navAtlas: 'Atlas',
     navTranslations: 'Traduções',
     navSources: 'Fontes & Glossário',
+    navLab: 'Lab',
     navDrive: 'Google Drive',
     navSlides: 'Google Slides',
     navDocs: 'Google Docs',
@@ -161,6 +163,7 @@ export const PORTAL_COPY: Record<LangCode, PortalLocaleStrings> = {
     navAtlas: 'Atlas',
     navTranslations: 'Translations',
     navSources: 'Sources & Glossary',
+    navLab: 'Lab',
     navDrive: 'Google Drive',
     navSlides: 'Google Slides',
     navDocs: 'Google Docs',
@@ -236,6 +239,7 @@ export const PORTAL_COPY: Record<LangCode, PortalLocaleStrings> = {
     navAtlas: 'Atlas',
     navTranslations: 'Traductions',
     navSources: 'Sources & Glossaire',
+    navLab: 'Lab',
     navDrive: 'Google Drive',
     navSlides: 'Google Slides',
     navDocs: 'Google Docs',
@@ -311,6 +315,7 @@ export const PORTAL_COPY: Record<LangCode, PortalLocaleStrings> = {
     navAtlas: 'Atlante',
     navTranslations: 'Traduzioni',
     navSources: 'Fonti & Glossario',
+    navLab: 'Lab',
     navDrive: 'Google Drive',
     navSlides: 'Google Slides',
     navDocs: 'Google Docs',
@@ -386,6 +391,7 @@ export const PORTAL_COPY: Record<LangCode, PortalLocaleStrings> = {
     navAtlas: 'Atlas',
     navTranslations: 'Vertalingen',
     navSources: 'Bronnen & Begrippen',
+    navLab: 'Lab',
     navDrive: 'Google Drive',
     navSlides: 'Google Slides',
     navDocs: 'Google Docs',
